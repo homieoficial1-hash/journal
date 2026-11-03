@@ -328,6 +328,17 @@ body.locked .side-handle,body.drawer-open .side-handle{display:none}
 .dot{width:7px;height:7px;border-radius:50%;background:rgb(var(--c))}
 .row4{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:12px}
 
+/* break even / no-trade day */
+.form.mode-off .t-only,.form.mode-off .amt-only,.form.mode-be .amt-only{display:none}
+.be-l{color:var(--muted);font-weight:600}
+.day.even{background:var(--raise)}
+.day.off .off-l{font-size:11px;color:var(--muted)}
+.day.off{background:transparent;border-style:dashed}
+.hc.off{background:transparent;box-shadow:inset 0 0 0 1.5px var(--hc-be)}
+.offday{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:14px;border:1px dashed var(--line2);border-radius:12px;margin-bottom:10px}
+.offday b{font-weight:600}
+.offday p{font-size:13px;color:var(--soft);margin-top:4px;white-space:pre-wrap}
+
 /* accounts by company */
 .acc-tools{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:-4px 0 22px}
 .acc-tools .fpills{margin:0}
@@ -599,7 +610,7 @@ function normalize(d) {
     if (accounts && accounts.length) accounts.forEach((a, i) => trades.push({ ...rest, id: i ? `${t.id}-${i}` : t.id, accountId: a.id, pnl: a.pnl }));
     else trades.push(rest);
   }
-  return { trades, withdrawals: d.withdrawals || [], notes: d.notes || {}, accounts: d.accounts || [], profile: d.profile || { name: 'Homie', photo: '' } };
+  return { trades, withdrawals: d.withdrawals || [], notes: d.notes || {}, offdays: d.offdays || {}, accounts: d.accounts || [], profile: d.profile || { name: 'Homie', photo: '' } };
 }
 let db = normalize({});
 
@@ -643,6 +654,7 @@ function listenData() {
     list('accounts', d => db.accounts = d.map(x => x.data())),
     list('withdrawals', d => db.withdrawals = d.map(x => x.data())),
     list('notes', d => db.notes = Object.fromEntries(d.map(x => [x.id, x.data().text]))),
+    list('offdays', d => db.offdays = Object.fromEntries(d.map(x => [x.id, x.data()]))),
   ];
 }
 function stopListening() {
@@ -816,11 +828,11 @@ function renderDash() {
   const preset = PRESETS.find(([p]) => p === dash.p);
   $('#p-label').innerHTML = preset ? `<b>${preset[1]}</b> · ${label}` : `<b>${label.charAt(0).toUpperCase() + label.slice(1)}</b>`;
 
-  let pnl = 0, wins = 0, losses = 0, gw = 0, gl = 0, unassigned = 0, hasUnassigned = false;
+  let pnl = 0, wins = 0, losses = 0, be = 0, gw = 0, gl = 0, unassigned = 0, hasUnassigned = false;
   const perAcc = new Map(), days = {}, syms = new Set();
   for (const t of trades) {
     pnl += t.pnl; syms.add(t.symbol);
-    if (t.pnl > 0) { wins++; gw += t.pnl; } else if (t.pnl < 0) { losses++; gl -= t.pnl; }
+    if (t.pnl > 0) { wins++; gw += t.pnl; } else if (t.pnl < 0) { losses++; gl -= t.pnl; } else be++;
     days[t.date] = (days[t.date] || 0) + t.pnl;
     if (t.accountId) perAcc.set(t.accountId, (perAcc.get(t.accountId) || 0) + t.pnl);
     else { unassigned += t.pnl; hasUnassigned = true; }
@@ -869,12 +881,13 @@ function renderDash() {
   const wr = wins + losses ? wins / (wins + losses) : 0;
   const dayVals = Object.values(days);
   const green = dayVals.filter(v => v > 0).length;
+  const offCount = Object.keys(db.offdays).filter(k => k >= s && k <= e && !days[k]).length;
   const best = dayVals.length ? Math.max(...dayVals) : 0, worst = dayVals.length ? Math.min(...dayVals) : 0;
   $('#metrics').innerHTML = `
-    <div class="metric"><span>Win rate</span><b class="mono">${wins + losses ? Math.round(wr * 100) + '%' : '—'}</b><small>${wins} ganados · ${losses} perdidos</small>${wins + losses ? `<div class="bar"><i style="width:${wr * 100}%"></i></div>` : ''}</div>
+    <div class="metric"><span>Win rate</span><b class="mono">${wins + losses ? Math.round(wr * 100) + '%' : '—'}</b><small>${plural(wins, 'ganado')} · ${plural(losses, 'perdido')}${be ? ` · ${be} BE` : ''}</small>${wins + losses ? `<div class="bar"><i style="width:${wr * 100}%"></i></div>` : ''}</div>
     <div class="metric"><span>Profit factor</span><b class="mono">${gl ? (gw / gl).toFixed(2) : gw ? '∞' : '—'}</b><small>${usd0.format(gw)} / ${usd0.format(gl)}</small></div>
     <div class="metric"><span>Prom. ganador / perdedor</span><b class="mono"><span class="pos">${wins ? compact(gw / wins) : '—'}</span> <span style="color:var(--faint)">/</span> <span class="neg">${losses ? compact(-gl / losses) : '—'}</span></b><small>por trade</small></div>
-    <div class="metric"><span>Días en verde</span><b class="mono">${green}/${dayVals.length}</b><small>${dayVals.length ? `Mejor ${compact(best)} · Peor ${compact(worst)}` : 'Sin días operados'}</small></div>`;
+    <div class="metric"><span>Días en verde</span><b class="mono">${green}/${dayVals.length}</b><small>${dayVals.length ? `Mejor ${compact(best)} · Peor ${compact(worst)}` : 'Sin días operados'}${offCount ? `<br>${plural(offCount, 'día')} sin trade` : ''}</small></div>`;
 }
 
 /* ---------- heatmap ---------- */
@@ -908,14 +921,15 @@ function renderHeat(S) {
       const area = `grid-area:${r + 2}/${c + 2}`;
       if (d.getFullYear() !== y) { h += `<span style="${area}"></span>`; continue; }
       const k = iso(d), s = S[k];
-      if (k > todayKey && !(s && s.n)) { h += `<i class="hc fut" style="${area}"></i>`; continue; }
+      const off = !(s && s.n) && db.offdays[k];
+      if (k > todayKey && !(s && s.n) && !off) { h += `<i class="hc fut" style="${area}"></i>`; continue; }
       let cls = '';
       if (s && s.n) {
         if (s.pnl === 0) cls = 'be';
         else cls = (s.pnl > 0 ? 'g' : 'r') + Math.min(4, Math.max(1, Math.ceil(Math.abs(s.pnl) / max * 4)));
-      }
+      } else if (off) cls = 'off';
       if (k === todayKey) cls += ' tod';
-      const tip = `${d.getDate()} ${MONTHS_S[d.getMonth()]}` + (s && s.n ? ` · ${money(s.pnl)} · ${plural(s.n, 'trade')}` : '');
+      const tip = `${d.getDate()} ${MONTHS_S[d.getMonth()]}` + (s && s.n ? ` · ${s.pnl ? money(s.pnl) : 'BE'} · ${plural(s.n, 'trade')}` : off ? ' · Sin trade' : '');
       h += `<button class="hc ${cls}" style="${area}" data-day="${k}" title="${tip}" aria-label="${tip}"></button>`;
     }
   }
@@ -948,9 +962,12 @@ function renderMonth(S) {
       const k = `${y}-${pad(m + 1)}-${pad(d)}`, s = S[k];
       let cls = 'day', inner = '';
       if (s && s.n) {
-        cls += s.pnl > 0 ? ' up' : s.pnl < 0 ? ' dn' : '';
-        inner = `<span class="p mono ${tone(s.pnl)}">${compact(s.pnl)}</span><span class="c">${plural(s.n, 'trade')}</span>`;
+        cls += s.pnl > 0 ? ' up' : s.pnl < 0 ? ' dn' : ' even';
+        inner = `<span class="p mono ${tone(s.pnl)}">${s.pnl ? compact(s.pnl) : 'BE'}</span><span class="c">${plural(s.n, 'trade')}</span>`;
         wp += s.pnl; wn += s.n;
+      } else if (db.offdays[k]) {
+        cls += ' off';
+        inner = `<span class="p off-l">Sin trade</span>`;
       }
       if (k === todayKey) cls += ' today';
       h += `<button class="${cls}" data-day="${k}"><span class="n">${d}</span>${inner}</button>`;
@@ -1120,15 +1137,22 @@ function paintAccInfo() {
     <div class="ai-bal"><small>Balance actual</small><b class="mono">${usd.format(balance)}</b></div>`;
 }
 
+// Result options: win / loss / break even (pnl 0) and, for new entries, "no trade" which marks the day instead
 function tradeForm(t) {
-  const win = !t || t.pnl >= 0;
+  const out = !t ? '1' : t.pnl > 0 ? '1' : t.pnl < 0 ? '-1' : 'be';
+  const opt = (v, id, label, cls = '') => `<input type="radio" name="out" id="${id}" value="${v}" ${out === v ? 'checked' : ''}><label for="${id}" class="${cls}">${label}</label>`;
   return `<form class="form" id="trade-form">
+    <div class="field"><span>Resultado</span>
+      <div class="seg">
+        ${opt('1', 'o-w', 'Ganancia', 'lg')}${opt('-1', 'o-l', 'Pérdida', 'ls')}${opt('be', 'o-b', 'Break even')}${t ? '' : opt('off', 'o-o', 'Sin trade')}
+      </div>
+    </div>
     <div class="row">
       <label class="field"><span>Fecha</span><input class="inp" type="date" name="date" value="${t ? t.date : openDay}" required></label>
-      ${accountField(t)}
+      <div class="t-only">${accountField(t)}</div>
     </div>
-    ${db.accounts.length ? '<div class="acc-info" id="acc-info" hidden></div>' : ''}
-    <div class="row">
+    ${db.accounts.length ? '<div class="acc-info t-only" id="acc-info" hidden></div>' : ''}
+    <div class="row t-only">
       <label class="field"><span>Símbolo</span><input class="inp" name="symbol" value="${esc(t?.symbol)}" placeholder="NQ, ES, EURUSD…" autocomplete="off" required></label>
       <div class="field"><span>Dirección</span>
         <div class="seg">
@@ -1137,30 +1161,35 @@ function tradeForm(t) {
         </div>
       </div>
     </div>
-    <div class="row">
-      <div class="field"><span>Resultado</span>
-        <div class="seg">
-          <input type="radio" name="out" id="o-w" value="1" ${win ? 'checked' : ''}><label for="o-w" class="lg">Ganancia</label>
-          <input type="radio" name="out" id="o-l" value="-1" ${!win ? 'checked' : ''}><label for="o-l" class="ls">Pérdida</label>
-        </div>
-      </div>
-      <label class="field"><span>Monto (USD)</span><input class="inp mono" name="amount" inputmode="decimal" value="${t ? Math.abs(t.pnl) : ''}" placeholder="0.00" required></label>
-    </div>
-    <label class="field"><span>Imagen</span><input class="inp" name="image" value="${esc(t?.image)}" placeholder="https://www.tradingview.com/x/…" autocomplete="off">
+    <label class="field amt-only"><span>Monto (USD)</span><input class="inp mono" name="amount" inputmode="decimal" value="${t && t.pnl ? Math.abs(t.pnl) : ''}" placeholder="0.00" required></label>
+    <label class="field t-only"><span>Imagen</span><input class="inp" name="image" value="${esc(t?.image)}" placeholder="https://www.tradingview.com/x/…" autocomplete="off">
       <span class="hint">Pega el link del snapshot de TradingView o cualquier URL de imagen.</span></label>
     <label class="field"><span>Nota</span><textarea class="inp" name="note" placeholder="Setup, ejecución, qué aprendiste…">${esc(t?.note)}</textarea></label>
     <div class="f-actions">
       <button type="button" class="btn" data-act="cancel">Cancelar</button>
-      <button type="submit" class="btn pri">${t ? 'Guardar cambios' : 'Agregar trade'}</button>
+      <button type="submit" class="btn pri" data-label="${t ? 'Guardar cambios' : 'Agregar trade'}">${t ? 'Guardar cambios' : 'Agregar trade'}</button>
     </div>
   </form>`;
+}
+// Show only the fields that make sense for the chosen result
+function syncTradeForm() {
+  const f = $('#trade-form');
+  if (!f) return;
+  const out = f.querySelector('[name=out]:checked').value;
+  f.classList.toggle('mode-be', out === 'be');
+  f.classList.toggle('mode-off', out === 'off');
+  f.symbol.required = out !== 'off';
+  f.amount.required = out === '1' || out === '-1';
+  f.note.placeholder = out === 'off' ? '¿Por qué no operaste? Noticias, descanso, sin setup…' : 'Setup, ejecución, qué aprendiste…';
+  const btn = f.querySelector('[type=submit]');
+  btn.textContent = out === 'off' ? 'Marcar día sin trade' : btn.dataset.label;
 }
 
 function tradeCard(t) {
   if (t.id === editId) return tradeForm(t);
   const img = t.image ? `<img class="shot" src="${esc(imageUrl(t.image))}" data-src="${esc(t.image)}" alt="Gráfico ${esc(t.symbol)}" loading="lazy">` : '';
   return `<article class="trade">
-    <div class="t-head"><span class="sym">${esc(t.symbol)}</span><span class="tag">${esc(t.side)}</span>${t.accountId ? `<span class="t-acc">${esc(accName(t.accountId))}</span>` : ''}<span class="mono ${tone(t.pnl)}">${money(t.pnl)}</span></div>
+    <div class="t-head"><span class="sym">${esc(t.symbol)}</span><span class="tag">${esc(t.side)}</span>${t.accountId ? `<span class="t-acc">${esc(accName(t.accountId))}</span>` : ''}${t.pnl ? `<span class="mono ${tone(t.pnl)}">${money(t.pnl)}</span>` : '<span class="mono be-l">BE</span>'}</div>
     ${img}
     ${t.note ? `<div class="t-note">${esc(t.note)}</div>` : ''}
     <div class="t-tools"><button data-act="edit" data-id="${t.id}">Editar</button><button class="del" data-act="del" data-id="${t.id}">Eliminar</button></div>
@@ -1172,18 +1201,20 @@ function renderDrawer() {
   const trades = db.trades.filter(t => t.date === k).sort((a, b) => a.created - b.created);
   const pnl = round2(trades.reduce((a, t) => a + t.pnl, 0));
   const title = d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const off = db.offdays[k];
 
   $('#drawer').innerHTML = `
     <div class="d-head">
       <div>
         <div class="d-date">${title}</div>
-        <div class="d-sub">${trades.length ? `<span class="mono ${tone(pnl)}">${money(pnl)}</span> · ${plural(trades.length, 'trade')} <button data-act="day-summary">Ver resumen</button>` : 'Sin trades'}</div>
+        <div class="d-sub">${trades.length ? `<span class="mono ${tone(pnl)}">${money(pnl)}</span> · ${plural(trades.length, 'trade')} <button data-act="day-summary">Ver resumen</button>` : off ? 'Día sin trade' : 'Sin trades'}</div>
       </div>
       <button class="icon" data-act="close" aria-label="Cerrar"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
     </div>
     <div class="d-body">
       <section>
         <div class="sec-t">Trades</div>
+        ${off && !trades.length ? `<div class="offday"><div><b>Día sin trade</b>${off.note ? `<p>${esc(off.note)}</p>` : ''}</div><button class="btn" data-act="off-del">Quitar</button></div>` : ''}
         ${trades.map(tradeCard).join('')}
         <div style="margin-top:${trades.length ? 10 : 0}px">${formOpen && !editId ? tradeForm() : `<button class="add" data-act="add">+ Agregar trade</button>`}</div>
       </section>
@@ -1194,6 +1225,7 @@ function renderDrawer() {
     </div>`;
 
   paintAccInfo();
+  syncTradeForm();
   // Show the original link if the image can't be loaded
   $('#drawer').querySelectorAll('img.shot').forEach(img => img.addEventListener('error', () => {
     const a = document.createElement('a');
@@ -1232,7 +1264,7 @@ window.addEventListener('hashchange', route);
 
 function openDrawer(k, withForm) {
   openDay = k; editId = null;
-  formOpen = withForm || !db.trades.some(t => t.date === k);
+  formOpen = withForm || (!db.trades.some(t => t.date === k) && !db.offdays[k]);
   renderDrawer();
   document.body.classList.add('drawer-open');
   $('#drawer').scrollTop = 0;
@@ -1287,6 +1319,7 @@ document.addEventListener('click', e => {
     case 'close': closeDrawer(); break;
     case 'day-summary': setCustom(openDay, openDay); closeDrawer(); renderDash(); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
     case 'add': formOpen = true; editId = null; renderDrawer(); $('#trade-form [name=symbol]').focus(); break;
+    case 'off-del': delete db.offdays[openDay]; drop('offdays', openDay); render(); break;
     case 'cancel': formOpen = false; editId = null; renderDrawer(); break;
     case 'edit': editId = id; formOpen = false; renderDrawer(); break;
     case 'del':
@@ -1329,18 +1362,30 @@ document.addEventListener('submit', e => {
   const form = e.target, f = new FormData(form);
 
   if (form.id === 'trade-form') {
-    const v = num(f.get('amount'));
-    if (isNaN(v)) { toast('Monto no válido'); return; }
+    const out = f.get('out');
     const date = f.get('date') || openDay;
+    if (out === 'off') {
+      const day = { id: date, date, note: f.get('note').trim() };
+      db.offdays[date] = day;
+      put('offdays', day);
+      formOpen = false;
+      if (date !== openDay) openDay = date;
+      render(); toast('Día marcado sin trade');
+      return;
+    }
+    const v = out === 'be' ? 0 : num(f.get('amount'));
+    if (isNaN(v)) { toast('Monto no válido'); return; }
     const accountId = f.get('account') || null;
     const data = {
       date, accountId,
       symbol: f.get('symbol').trim().toUpperCase(),
       side: f.get('side'),
-      pnl: round2(Math.abs(v) * Number(f.get('out'))),
+      pnl: out === 'be' ? 0 : round2(Math.abs(v) * Number(out)),
       image: f.get('image').trim(),
       note: f.get('note').trim(),
     };
+    // a day with a trade is no longer a "no trade" day
+    if (db.offdays[date]) { delete db.offdays[date]; drop('offdays', date); }
     let trade = editId && db.trades.find(t => t.id === editId);
     if (trade) Object.assign(trade, data);
     else db.trades.push(trade = { id: newId(), created: Date.now(), ...data });
@@ -1448,10 +1493,12 @@ async function importAll(n) {
   for (const a of db.accounts) ops.push(b => b.delete(ref('accounts', a.id)));
   for (const w of db.withdrawals) ops.push(b => b.delete(ref('withdrawals', w.id)));
   for (const k in db.notes) ops.push(b => b.delete(ref('notes', k)));
+  for (const k in db.offdays) ops.push(b => b.delete(ref('offdays', k)));
   for (const t of n.trades) ops.push(b => b.set(ref('trades', t.id), t));
   for (const a of n.accounts) ops.push(b => b.set(ref('accounts', a.id), a));
   for (const w of n.withdrawals) ops.push(b => b.set(ref('withdrawals', w.id), w));
   for (const k in n.notes) ops.push(b => b.set(ref('notes', k), { text: n.notes[k] }));
+  for (const k in n.offdays) ops.push(b => b.set(ref('offdays', k), { ...n.offdays[k], id: k, date: k }));
   ops.push(b => b.set(userRef(), { profile: n.profile }, { merge: true }));
   for (let i = 0; i < ops.length; i += 450) {
     const b = writeBatch(fs);
@@ -1550,6 +1597,7 @@ $('#rc-file').addEventListener('change', e => {
 document.addEventListener('change', e => {
   if (e.target.name === 'receipt') $('#wd-file-name').textContent = e.target.files[0]?.name || 'Subir imagen (opcional)';
   if (e.target.name === 'account' && e.target.closest('#trade-form')) paintAccInfo();
+  if (e.target.name === 'out' && e.target.closest('#trade-form')) syncTradeForm();
   if (e.target.id === 'firm-filter') { prefs.firmFilter = e.target.value; savePrefs(); accForm = null; renderAccounts(); }
 });
 
