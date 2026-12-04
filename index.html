@@ -328,6 +328,24 @@ body.locked .side-handle,body.drawer-open .side-handle{display:none}
 .dot{width:7px;height:7px;border-radius:50%;background:rgb(var(--c))}
 .row4{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:12px}
 
+/* New York / Tokio */
+.sessions{display:flex;gap:2px;padding:3px;background:var(--panel);border:1px solid var(--line);border-radius:10px;flex:none}
+.sessions button{display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:7px;font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap}
+.sessions button:hover{color:var(--text)}
+.sessions button.on{background:var(--raise);color:var(--text)}
+.sessions button[data-session="ny"].on svg{color:#e7b549}
+.sessions button[data-session="asia"].on svg{color:#8ea8ff}
+.filter .pp{flex:1;min-width:0}
+
+/* NinjaTrader journal */
+.side-link{display:block;padding:8px 10px;border-radius:8px;font-size:13px;color:var(--muted)}
+.side-link:hover{color:var(--text);background:var(--raise)}
+.nt-badge{display:flex;align-items:center;gap:8px;padding:8px 14px;font-size:13px;font-weight:500;color:var(--soft);white-space:nowrap}
+.nt-badge i{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+.nt-badge i.live{background:var(--green);box-shadow:0 0 0 3px rgba(var(--g),.18)}
+.t-nt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:0 14px 12px;font-size:12px;color:var(--muted)}
+.nt-tag{font-size:10px;font-weight:600;letter-spacing:.04em;padding:1px 6px;border-radius:4px;background:var(--raise);color:var(--soft)}
+
 /* break even / no-trade day */
 .form.mode-off .t-only,.form.mode-off .amt-only,.form.mode-be .amt-only{display:none}
 .be-l{color:var(--muted);font-weight:600}
@@ -394,6 +412,9 @@ body.loading .gbtn{visibility:hidden}
   .wrap{padding:16px 16px 40px}
   .top{margin-bottom:20px}
   .page-name{display:none}
+  .filter{flex-wrap:wrap}
+  .sessions{width:100%}
+  .sessions button{flex:1;justify-content:center}
   .spaces{order:3;width:100%}
   .spaces button{flex:1}
   .card{padding:16px;border-radius:14px}
@@ -447,6 +468,7 @@ body.loading .gbtn{visibility:hidden}
   </nav>
   <div class="side-foot">
     <small id="who"></small>
+    <a class="side-link" id="other-journal" href="./?nt">Journal NinjaTrader ↗</a>
     <button data-act="profile">Editar perfil</button>
     <button data-act="export">Exportar copia</button>
     <button data-act="import">Importar copia</button>
@@ -478,6 +500,10 @@ body.loading .gbtn{visibility:hidden}
   <main id="page-home" class="stack">
     <section>
       <div class="filter">
+        <div class="sessions" id="sessions" role="tablist" aria-label="Sesión">
+          <button data-session="ny" role="tab"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>New York</button>
+          <button data-session="asia" role="tab"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M13.5 9.6A5.8 5.8 0 0 1 6.4 2.5a5.8 5.8 0 1 0 7.1 7.1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Tokio</button>
+        </div>
         <div class="pp">
           <button class="pp-btn" data-act="pp-toggle"><svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="11" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span id="p-label"></span><svg width="10" height="6" viewBox="0 0 10 6" fill="none"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <div class="pp-pop" id="pp-pop" hidden></div>
@@ -562,6 +588,16 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signO
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, onSnapshot, setDoc, deleteDoc, writeBatch } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig, ALLOWED_EMAIL } from './firebase-config.js';
 
+// ?nt opens the separate NinjaTrader journal: same login and look, its own data under ninja/main/…,
+// filled automatically by the JournalSync add-on running inside NinjaTrader 8.
+const NT = new URLSearchParams(location.search).has('nt');
+if (NT) {
+  document.documentElement.classList.add('nt');
+  document.title = 'NinjaTrader · Journal';
+  const link = document.getElementById('other-journal');
+  link.href = './'; link.textContent = 'Journal principal ↗';
+}
+
 const VIEW_KEY = 'trading-journal.view';
 const MONTHS = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const MONTHS_S = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -627,8 +663,8 @@ if (configured) {
 }
 // Two separate journals: funded accounts keep the original paths (users/{uid}/trades…),
 // own capital lives under users/{uid}/spaces/propio/… The profile is shared.
-const SPACES = { fondeo: 'Fondeo', propio: 'Capital propio' };
-const base = () => space === 'fondeo' ? ['users', uid] : ['users', uid, 'spaces', space];
+const SPACES = { fondeo: 'Fondeo', propio: 'Capital propio', ninja: 'NinjaTrader' };
+const base = () => space === 'ninja' ? ['ninja', 'main'] : space === 'fondeo' ? ['users', uid] : ['users', uid, 'spaces', space];
 const userRef = () => doc(fs, 'users', uid);
 const ref = (name, id) => doc(fs, ...base(), name, id);
 const failed = err => { console.error(err); toast('No se pudo guardar (' + (err.code || 'error') + ')'); };
@@ -675,8 +711,24 @@ function remoteRender() {
 let prefs = {};
 try { prefs = JSON.parse(localStorage.getItem(VIEW_KEY)) || {}; } catch (e) {}
 function savePrefs() { try { localStorage.setItem(VIEW_KEY, JSON.stringify(prefs)); } catch (e) {} }
-let space = SPACES[prefs.space] ? prefs.space : 'fondeo';
-const isFunded = () => space === 'fondeo';
+let space = NT ? 'ninja' : prefs.space === 'propio' ? 'propio' : 'fondeo';
+const isFunded = () => space !== 'propio';
+
+// Morning (New York) and night (Tokio) are journaled apart. Trades saved before this existed count as
+// New York; NinjaTrader trades without a session are placed by their entry hour (18:00–04:59 = Tokio).
+const SESSIONS = { ny: 'New York', asia: 'Tokio' };
+let session = SESSIONS[prefs.session] ? prefs.session : 'ny';
+function sessOf(t) {
+  if (t.session) return t.session;
+  if (t.source === 'ninja' && typeof t.entryTime === 'string') {
+    const h = +t.entryTime.slice(11, 13);
+    return h >= 18 || h < 5 ? 'asia' : 'ny';
+  }
+  return 'ny';
+}
+const sessTrades = () => db.trades.filter(t => sessOf(t) === session);
+// Notes and no-trade marks are per session: New York keeps the plain date as id, Tokio prefixes it
+const dayKey = (k, s = session) => s === 'ny' ? k : `${s}_${k}`;
 
 /* ---------- state ---------- */
 const now = new Date();
@@ -692,15 +744,18 @@ let pfPhoto = null; // photo being edited in the profile modal
 const accName = id => db.accounts.find(a => a.id === id)?.name || 'Cuenta eliminada';
 
 function accountTotals(a, endKey = '9999') {
-  let pnl = 0, wd = 0;
-  for (const t of db.trades) if (t.accountId === a.id && t.date <= endKey) pnl += t.pnl;
-  for (const w of db.withdrawals) if (w.accountId === a.id && w.date <= endKey) wd += w.amount;
-  return { pnl, wd, balance: (a.start || 0) + pnl - wd };
+  let pnl = 0, wd = 0, laterPnl = 0, laterWd = 0;
+  for (const t of db.trades) if (t.accountId === a.id) { if (t.date <= endKey) pnl += t.pnl; else laterPnl += t.pnl; }
+  for (const w of db.withdrawals) if (w.accountId === a.id) { if (w.date <= endKey) wd += w.amount; else laterWd += w.amount; }
+  // NinjaTrader accounts report their real cash value, so past balances are walked back from it;
+  // manual accounts are rebuilt from the starting balance, trades and withdrawals
+  const balance = typeof a.ntBalance === 'number' ? a.ntBalance - laterPnl + laterWd : (a.start || 0) + pnl - wd;
+  return { pnl, wd, balance };
 }
 
 function dayMap() {
   const m = {};
-  for (const t of db.trades) {
+  for (const t of sessTrades()) {
     const s = m[t.date] || (m[t.date] = { pnl: 0, n: 0 });
     s.pnl += t.pnl; s.n++;
   }
@@ -822,7 +877,7 @@ function togglePicker(open = $('#pp-pop').hidden) {
 /* ---------- dashboard ---------- */
 function renderDash() {
   const s = dash.s, e = dash.e;
-  const trades = db.trades.filter(t => t.date >= s && t.date <= e);
+  const trades = sessTrades().filter(t => t.date >= s && t.date <= e);
   const label = rangeLabel(s, e);
   const kind = periodKind();
   const preset = PRESETS.find(([p]) => p === dash.p);
@@ -855,7 +910,7 @@ function renderDash() {
   sh.className = 'share' + (pnl < 0 ? ' loss' : '');
   sh.innerHTML = `
     <div class="s-top">
-      <div class="s-who"><span class="avatar" id="s-avatar"></span><span class="s-name">${esc(db.profile.name || 'Journal')}<small>${SPACES[space]}</small></span></div>
+      <div class="s-who"><span class="avatar" id="s-avatar"></span><span class="s-name">${esc(db.profile.name || 'Journal')}<small>${SPACES[space]} · ${SESSIONS[session]}</small></span></div>
       <div class="s-period"><b>${PERIOD_NAME[kind]}</b><span style="text-transform:${cap ? 'capitalize' : 'none'}">${label}</span></div>
     </div>
     <div class="s-grid">
@@ -881,7 +936,7 @@ function renderDash() {
   const wr = wins + losses ? wins / (wins + losses) : 0;
   const dayVals = Object.values(days);
   const green = dayVals.filter(v => v > 0).length;
-  const offCount = Object.keys(db.offdays).filter(k => k >= s && k <= e && !days[k]).length;
+  const offCount = Object.values(db.offdays).filter(o => (o.session || 'ny') === session && o.date >= s && o.date <= e && !days[o.date]).length;
   const best = dayVals.length ? Math.max(...dayVals) : 0, worst = dayVals.length ? Math.min(...dayVals) : 0;
   $('#metrics').innerHTML = `
     <div class="metric"><span>Win rate</span><b class="mono">${wins + losses ? Math.round(wr * 100) + '%' : '—'}</b><small>${plural(wins, 'ganado')} · ${plural(losses, 'perdido')}${be ? ` · ${be} BE` : ''}</small>${wins + losses ? `<div class="bar"><i style="width:${wr * 100}%"></i></div>` : ''}</div>
@@ -921,7 +976,7 @@ function renderHeat(S) {
       const area = `grid-area:${r + 2}/${c + 2}`;
       if (d.getFullYear() !== y) { h += `<span style="${area}"></span>`; continue; }
       const k = iso(d), s = S[k];
-      const off = !(s && s.n) && db.offdays[k];
+      const off = !(s && s.n) && db.offdays[dayKey(k)];
       if (k > todayKey && !(s && s.n) && !off) { h += `<i class="hc fut" style="${area}"></i>`; continue; }
       let cls = '';
       if (s && s.n) {
@@ -965,7 +1020,7 @@ function renderMonth(S) {
         cls += s.pnl > 0 ? ' up' : s.pnl < 0 ? ' dn' : ' even';
         inner = `<span class="p mono ${tone(s.pnl)}">${s.pnl ? compact(s.pnl) : 'BE'}</span><span class="c">${plural(s.n, 'trade')}</span>`;
         wp += s.pnl; wn += s.n;
-      } else if (db.offdays[k]) {
+      } else if (db.offdays[dayKey(k)]) {
         cls += ' off';
         inner = `<span class="p off-l">Sin trade</span>`;
       }
@@ -1005,11 +1060,21 @@ function accountOptions(list, sel, withBalance) {
 function accountForm(a) {
   const st = a ? a.status || '' : 'challenge';
   const firms = [...new Set(db.accounts.map(x => (x.firm || '').trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'es'));
+  // Company picker: firms already used here, or a new one. Defaults to the firm being filtered, else the last one used.
+  const cur = (a?.firm || '').trim();
+  const firmSel = a ? cur : firms.includes(prefs.firmFilter) ? prefs.firmFilter : firms.includes(prefs.lastFirm) ? prefs.lastFirm : firms[0] || '__new';
+  const label = isFunded() ? 'Empresa' : 'Broker';
   return `<form class="form" id="acc-form" style="margin-bottom:20px">
     <div class="${isFunded() ? 'row4' : 'row3'}">
       <label class="field"><span>Nombre</span><input class="inp" name="name" value="${esc(a?.name)}" placeholder="${isFunded() ? 'MFFU 50K #1' : 'Cuenta personal'}" required autocomplete="off"></label>
-      <label class="field"><span>${isFunded() ? 'Empresa' : 'Broker'}</span><input class="inp" name="firm" list="firm-list" value="${esc(a?.firm)}" placeholder="${isFunded() ? 'My Funded Futures' : 'Interactive Brokers'}" autocomplete="off">
-        <datalist id="firm-list">${firms.map(f => `<option value="${esc(f)}">`).join('')}</datalist></label>
+      <div class="field"><span>${label}</span>
+        <select class="inp" name="firm">
+          ${firms.map(f => `<option value="${esc(f)}" ${f === firmSel ? 'selected' : ''}>${esc(f)}</option>`).join('')}
+          <option value="" ${a && !cur ? 'selected' : ''}>${noFirm()}</option>
+          <option value="__new" ${firmSel === '__new' ? 'selected' : ''}>+ ${isFunded() ? 'Nueva empresa' : 'Nuevo broker'}…</option>
+        </select>
+        <input class="inp" name="firmNew" placeholder="${isFunded() ? 'My Funded Futures' : 'Interactive Brokers'}" autocomplete="off" ${firmSel === '__new' ? '' : 'hidden'}>
+      </div>
       <label class="field"><span>Balance inicial</span><input class="inp mono" name="start" inputmode="decimal" value="${a ? a.start : ''}" placeholder="${isFunded() ? '50,000' : '5,000'}" required></label>
       ${isFunded() ? `<label class="field"><span>Estado</span><select class="inp" name="status">
         ${Object.entries(STATUS).map(([k, l]) => `<option value="${k}" ${st === k ? 'selected' : ''}>${l}</option>`).join('')}
@@ -1021,6 +1086,16 @@ function accountForm(a) {
       <div><button type="button" class="btn" data-act="acc-cancel">Cancelar</button><button type="submit" class="btn pri">${a ? 'Guardar' : 'Agregar cuenta'}</button></div>
     </div>
   </form>`;
+}
+
+// "+ Nueva empresa…" reveals the text box for it
+function syncAccForm(focus) {
+  const f = $('#acc-form');
+  if (!f) return;
+  const isNew = f.firm.value === '__new';
+  f.firmNew.hidden = !isNew;
+  f.firmNew.required = isNew;
+  if (isNew && focus) f.firmNew.focus();
 }
 
 function renderAccounts() {
@@ -1039,7 +1114,7 @@ function renderAccounts() {
   const row = ({ a, pnl, wd, balance }) => accForm === a.id ? `<div style="padding:12px 0 0">${accountForm(a)}</div>` : `
       <div class="tr ${usable(a) ? '' : 'off'}">
         <span class="nm"><span class="nm-line">${esc(a.name)}${statusTag(a.status)}</span>${a.active === false ? '<small>Archivada</small>' : ''}</span>
-        <span class="r mono c-start">${usd.format(a.start || 0)}</span>
+        <span class="r mono c-start">${typeof a.start === "number" ? usd.format(a.start) : "—"}</span>
         <span class="r mono c-pnl ${tone(pnl)}">${money(round2(pnl))}</span>
         <span class="r mono c-wd">${wd ? usd.format(wd) : '—'}</span>
         <span class="r mono">${usd.format(balance)}</span>
@@ -1133,12 +1208,22 @@ function paintAccInfo() {
   box.hidden = !a;
   if (!a) return;
   const { balance, pnl } = accountTotals(a);
-  box.innerHTML = `<div style="min-width:0"><span class="ai-top"><span class="ai-firm">${esc(firmOf(a))}</span>${statusTag(a.status)}</span><small>Balance inicial ${usd.format(a.start || 0)} · P&amp;L <span class="${tone(pnl)}">${money(round2(pnl))}</span></small></div>
+  box.innerHTML = `<div style="min-width:0"><span class="ai-top"><span class="ai-firm">${esc(firmOf(a))}</span>${statusTag(a.status)}</span><small>${typeof a.start === "number" ? `Balance inicial ${usd.format(a.start)} · ` : ""}P&amp;L <span class="${tone(pnl)}">${money(round2(pnl))}</span></small></div>
     <div class="ai-bal"><small>Balance actual</small><b class="mono">${usd.format(balance)}</b></div>`;
 }
 
 // Result options: win / loss / break even (pnl 0) and, for new entries, "no trade" which marks the day instead
 function tradeForm(t) {
+  // Synced trades keep NinjaTrader's numbers; only the chart image and the note are ours to edit
+  if (t && t.source === 'ninja') return `<form class="form" id="trade-form">
+    <div class="hint">Trade sincronizado desde NinjaTrader: solo se editan la imagen y la nota.</div>
+    <label class="field"><span>Imagen</span><input class="inp" name="image" value="${esc(t.image)}" placeholder="https://www.tradingview.com/x/…" autocomplete="off"></label>
+    <label class="field"><span>Nota</span><textarea class="inp" name="note" placeholder="Setup, ejecución, qué aprendiste…">${esc(t.note)}</textarea></label>
+    <div class="f-actions">
+      <button type="button" class="btn" data-act="cancel">Cancelar</button>
+      <button type="submit" class="btn pri">Guardar cambios</button>
+    </div>
+  </form>`;
   const out = !t ? '1' : t.pnl > 0 ? '1' : t.pnl < 0 ? '-1' : 'be';
   const opt = (v, id, label, cls = '') => `<input type="radio" name="out" id="${id}" value="${v}" ${out === v ? 'checked' : ''}><label for="${id}" class="${cls}">${label}</label>`;
   return `<form class="form" id="trade-form">
@@ -1149,11 +1234,16 @@ function tradeForm(t) {
     </div>
     <div class="row">
       <label class="field"><span>Fecha</span><input class="inp" type="date" name="date" value="${t ? t.date : openDay}" required></label>
-      <div class="t-only">${accountField(t)}</div>
+      <div class="field"><span>Sesión</span>
+        <div class="seg">
+          ${Object.entries(SESSIONS).map(([k, l]) => `<input type="radio" name="session" id="ss-${k}" value="${k}" ${(t ? sessOf(t) : session) === k ? 'checked' : ''}><label for="ss-${k}">${l}</label>`).join('')}
+        </div>
+      </div>
     </div>
+    <div class="t-only">${accountField(t)}</div>
     ${db.accounts.length ? '<div class="acc-info t-only" id="acc-info" hidden></div>' : ''}
     <div class="row t-only">
-      <label class="field"><span>Símbolo</span><input class="inp" name="symbol" value="${esc(t?.symbol)}" placeholder="NQ, ES, EURUSD…" autocomplete="off" required></label>
+      <div class="field"><span>Activo</span>${symbolField(t)}</div>
       <div class="field"><span>Dirección</span>
         <div class="seg">
           <input type="radio" name="side" id="s-l" value="Long" ${t?.side !== 'Short' ? 'checked' : ''}><label for="s-l">Long</label>
@@ -1171,25 +1261,45 @@ function tradeForm(t) {
     </div>
   </form>`;
 }
+// Asset picker: the usual futures plus every symbol already journaled, last used first selected
+const BASE_SYMBOLS = ['NQ', 'MNQ', 'ES', 'MES', 'YM', 'MYM', 'RTY', 'M2K', 'GC', 'MGC', 'CL', 'MCL'];
+function symbolField(t) {
+  const used = [...new Set(db.trades.map(x => (x.symbol || '').toUpperCase()).filter(Boolean))];
+  const list = [...new Set([...BASE_SYMBOLS, ...used.sort()])];
+  const sel = t ? (t.symbol || '').toUpperCase() : (list.includes(prefs.lastSym) ? prefs.lastSym : list[0]);
+  if (sel && !list.includes(sel)) list.push(sel);
+  return `<select class="inp" name="symbol">
+      ${list.map(s => `<option value="${esc(s)}" ${s === sel ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+      <option value="__new">+ Otro activo…</option>
+    </select>
+    <input class="inp" name="symbolNew" placeholder="Ej: EURUSD, BTC, NVDA" autocomplete="off" hidden>`;
+}
+
 // Show only the fields that make sense for the chosen result
 function syncTradeForm() {
   const f = $('#trade-form');
-  if (!f) return;
+  if (!f || !f.querySelector('[name=out]')) return;
   const out = f.querySelector('[name=out]:checked').value;
   f.classList.toggle('mode-be', out === 'be');
   f.classList.toggle('mode-off', out === 'off');
-  f.symbol.required = out !== 'off';
+  const newSym = f.symbol.value === '__new';
+  f.symbolNew.hidden = !newSym;
+  f.symbolNew.required = newSym && out !== 'off';
   f.amount.required = out === '1' || out === '-1';
   f.note.placeholder = out === 'off' ? '¿Por qué no operaste? Noticias, descanso, sin setup…' : 'Setup, ejecución, qué aprendiste…';
   const btn = f.querySelector('[type=submit]');
   btn.textContent = out === 'off' ? 'Marcar día sin trade' : btn.dataset.label;
 }
 
+const fmtPx = v => typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 6 }) : '—';
+const hhmm = s => typeof s === 'string' && s.length >= 16 ? s.slice(11, 16) : '';
+
 function tradeCard(t) {
   if (t.id === editId) return tradeForm(t);
   const img = t.image ? `<img class="shot" src="${esc(imageUrl(t.image))}" data-src="${esc(t.image)}" alt="Gráfico ${esc(t.symbol)}" loading="lazy">` : '';
   return `<article class="trade">
     <div class="t-head"><span class="sym">${esc(t.symbol)}</span><span class="tag">${esc(t.side)}</span>${t.accountId ? `<span class="t-acc">${esc(accName(t.accountId))}</span>` : ''}${t.pnl ? `<span class="mono ${tone(t.pnl)}">${money(t.pnl)}</span>` : '<span class="mono be-l">BE</span>'}</div>
+    ${t.source === 'ninja' ? `<div class="t-nt"><span class="nt-tag">NT</span><span class="mono">${t.qty} × ${fmtPx(t.entryPrice)} → ${fmtPx(t.exitPrice)}</span><span>${hhmm(t.entryTime)}–${hhmm(t.exitTime)}</span>${t.commission ? `<span>Comisión ${usd.format(t.commission)}</span>` : ''}</div>` : ''}
     ${img}
     ${t.note ? `<div class="t-note">${esc(t.note)}</div>` : ''}
     <div class="t-tools"><button data-act="edit" data-id="${t.id}">Editar</button><button class="del" data-act="del" data-id="${t.id}">Eliminar</button></div>
@@ -1198,10 +1308,10 @@ function tradeCard(t) {
 
 function renderDrawer() {
   const k = openDay, d = parse(k);
-  const trades = db.trades.filter(t => t.date === k).sort((a, b) => a.created - b.created);
+  const trades = sessTrades().filter(t => t.date === k).sort((a, b) => a.created - b.created);
   const pnl = round2(trades.reduce((a, t) => a + t.pnl, 0));
   const title = d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const off = db.offdays[k];
+  const off = db.offdays[dayKey(k)];
 
   $('#drawer').innerHTML = `
     <div class="d-head">
@@ -1220,7 +1330,7 @@ function renderDrawer() {
       </section>
       <section>
         <div class="sec-t">Notas del día</div>
-        <textarea class="inp" id="day-note" rows="4" placeholder="Contexto del mercado, estado mental, plan…">${esc(db.notes[k])}</textarea>
+        <textarea class="inp" id="day-note" rows="4" placeholder="Contexto del mercado, estado mental, plan…">${esc(db.notes[dayKey(k)])}</textarea>
       </section>
     </div>`;
 
@@ -1239,6 +1349,7 @@ function renderDrawer() {
 const PAGE_NAME = { home: 'Inicio', cuentas: 'Cuentas', retiros: 'Retiros' };
 function renderPage() {
   renderProfile();
+  if (NT) paintSpace();
   if (page === 'home') {
     const S = dayMap();
     renderDash(); renderHeat(S); renderMonth(S);
@@ -1264,7 +1375,7 @@ window.addEventListener('hashchange', route);
 
 function openDrawer(k, withForm) {
   openDay = k; editId = null;
-  formOpen = withForm || (!db.trades.some(t => t.date === k) && !db.offdays[k]);
+  formOpen = withForm || (!sessTrades().some(t => t.date === k) && !db.offdays[dayKey(k)]);
   renderDrawer();
   document.body.classList.add('drawer-open');
   $('#drawer').scrollTop = 0;
@@ -1278,6 +1389,8 @@ function closeDrawer() {
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   if (pick && !e.target.closest('.pp')) togglePicker(false);
+  const ss = e.target.closest('[data-session]');
+  if (ss) { setSession(ss.dataset.session); return; }
   const sp = e.target.closest('[data-space]');
   if (sp) { setSpace(sp.dataset.space); return; }
   if (e.target.closest('#share')) { openSharePop(); return; }
@@ -1319,7 +1432,7 @@ document.addEventListener('click', e => {
     case 'close': closeDrawer(); break;
     case 'day-summary': setCustom(openDay, openDay); closeDrawer(); renderDash(); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
     case 'add': formOpen = true; editId = null; renderDrawer(); $('#trade-form [name=symbol]').focus(); break;
-    case 'off-del': delete db.offdays[openDay]; drop('offdays', openDay); render(); break;
+    case 'off-del': { const ok = dayKey(openDay); delete db.offdays[ok]; drop('offdays', ok); render(); break; }
     case 'cancel': formOpen = false; editId = null; renderDrawer(); break;
     case 'edit': editId = id; formOpen = false; renderDrawer(); break;
     case 'del':
@@ -1361,44 +1474,62 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const form = e.target, f = new FormData(form);
 
-  if (form.id === 'trade-form') {
+  if (form.id === 'trade-form' && !f.has('out')) {
+    const trade = db.trades.find(t => t.id === editId);
+    if (trade) { trade.image = f.get('image').trim(); trade.note = f.get('note').trim(); put('trades', trade); }
+    editId = null; render();
+
+  } else if (form.id === 'trade-form') {
     const out = f.get('out');
     const date = f.get('date') || openDay;
+    const sess = SESSIONS[f.get('session')] ? f.get('session') : session;
+    // the entry lands in the session it belongs to, so the view follows it
+    const follow = () => {
+      if (sess !== session) { setSession(sess); toast(`Guardado en ${SESSIONS[sess]}`); }
+      if (date !== openDay) { openDay = date; if (sess === session) toast(`Guardado en ${shortDate(date)}`); }
+    };
     if (out === 'off') {
-      const day = { id: date, date, note: f.get('note').trim() };
-      db.offdays[date] = day;
+      const id = dayKey(date, sess);
+      const day = { id, date, session: sess, note: f.get('note').trim() };
+      db.offdays[id] = day;
       put('offdays', day);
       formOpen = false;
-      if (date !== openDay) openDay = date;
+      follow();
       render(); toast('Día marcado sin trade');
       return;
     }
     const v = out === 'be' ? 0 : num(f.get('amount'));
     if (isNaN(v)) { toast('Monto no válido'); return; }
+    const symbol = (f.get('symbol') === '__new' ? f.get('symbolNew') : f.get('symbol') || '').trim().toUpperCase();
+    if (!symbol) { toast('Escribe el activo'); return; }
     const accountId = f.get('account') || null;
     const data = {
-      date, accountId,
-      symbol: f.get('symbol').trim().toUpperCase(),
+      date, accountId, symbol, session: sess,
       side: f.get('side'),
       pnl: out === 'be' ? 0 : round2(Math.abs(v) * Number(out)),
       image: f.get('image').trim(),
       note: f.get('note').trim(),
     };
-    // a day with a trade is no longer a "no trade" day
-    if (db.offdays[date]) { delete db.offdays[date]; drop('offdays', date); }
+    // a day with a trade is no longer a "no trade" day for that session
+    const ok = dayKey(date, sess);
+    if (db.offdays[ok]) { delete db.offdays[ok]; drop('offdays', ok); }
     let trade = editId && db.trades.find(t => t.id === editId);
     if (trade) Object.assign(trade, data);
     else db.trades.push(trade = { id: newId(), created: Date.now(), ...data });
     put('trades', trade);
-    if (accountId) { prefs.lastAcc = accountId; savePrefs(); }
+    if (accountId) prefs.lastAcc = accountId;
+    prefs.lastSym = symbol; savePrefs();
     editId = null; formOpen = false;
-    if (date !== openDay) { openDay = date; toast(`Guardado en ${shortDate(date)}`); }
+    follow();
     render();
 
   } else if (form.id === 'acc-form') {
     const start = num(f.get('start'));
     if (isNaN(start)) { toast('Balance no válido'); return; }
-    const data = { name: f.get('name').trim(), firm: f.get('firm').trim(), start: round2(start), status: f.has('status') ? f.get('status') : (db.accounts.find(a => a.id === accForm)?.status || ''), active: f.get('active') === 'on' };
+    const firm = (f.get('firm') === '__new' ? f.get('firmNew') : f.get('firm') || '').trim();
+    if (f.get('firm') === '__new' && !firm) { toast(`Escribe el nombre de ${isFunded() ? 'la empresa' : 'el broker'}`); return; }
+    if (firm) { prefs.lastFirm = firm; savePrefs(); }
+    const data = { name: f.get('name').trim(), firm, start: round2(start), status: f.has('status') ? f.get('status') : (db.accounts.find(a => a.id === accForm)?.status || ''), active: f.get('active') === 'on' };
     let acc = accForm !== 'new' && db.accounts.find(a => a.id === accForm);
     if (acc) Object.assign(acc, data);
     else db.accounts.push(acc = { id: newId(), ...data });
@@ -1435,7 +1566,7 @@ let noteTimer;
 document.addEventListener('input', e => {
   if (e.target.id !== 'day-note') return;
   const v = e.target.value;
-  const k = openDay;
+  const k = dayKey(openDay);
   if (v.trim()) db.notes[k] = v; else delete db.notes[k];
   clearTimeout(noteTimer);
   noteTimer = setTimeout(() => saveNote(k), 600);
@@ -1498,7 +1629,7 @@ async function importAll(n) {
   for (const a of n.accounts) ops.push(b => b.set(ref('accounts', a.id), a));
   for (const w of n.withdrawals) ops.push(b => b.set(ref('withdrawals', w.id), w));
   for (const k in n.notes) ops.push(b => b.set(ref('notes', k), { text: n.notes[k] }));
-  for (const k in n.offdays) ops.push(b => b.set(ref('offdays', k), { ...n.offdays[k], id: k, date: k }));
+  for (const k in n.offdays) ops.push(b => b.set(ref('offdays', k), { ...n.offdays[k], id: k, date: n.offdays[k].date || k }));
   ops.push(b => b.set(userRef(), { profile: n.profile }, { merge: true }));
   for (let i = 0; i < ops.length; i += 450) {
     const b = writeBatch(fs);
@@ -1519,11 +1650,31 @@ function toast(msg) {
 
 /* ---------- spaces ---------- */
 function paintSpace() {
+  if (NT) {
+    // No Fondeo/Capital propio switch here: show the sync status instead
+    const last = db.accounts.map(a => a.updated || '').sort().pop();
+    const when = last ? (last.slice(0, 10) === todayKey ? hhmm(last) : shortDate(last.slice(0, 10))) : '';
+    $('#spaces').innerHTML = `<span class="nt-badge"><i class="${last ? 'live' : ''}"></i>NinjaTrader${when ? ` · sincronizado ${when}` : ' · esperando datos'}</span>`;
+    $('#side-space').textContent = SPACES.ninja;
+    return;
+  }
   document.querySelectorAll('[data-space]').forEach(b => {
     b.classList.toggle('on', b.dataset.space === space);
     b.setAttribute('aria-selected', b.dataset.space === space);
   });
   $('#side-space').textContent = SPACES[space];
+}
+function paintSession() {
+  document.querySelectorAll('[data-session]').forEach(b => {
+    b.classList.toggle('on', b.dataset.session === session);
+    b.setAttribute('aria-selected', b.dataset.session === session);
+  });
+}
+function setSession(s) {
+  if (s === session || !SESSIONS[s]) return;
+  session = s; prefs.session = s; savePrefs();
+  paintSession();
+  render();
 }
 function setSpace(s) {
   if (s === space || !SPACES[s]) return;
@@ -1597,7 +1748,11 @@ $('#rc-file').addEventListener('change', e => {
 document.addEventListener('change', e => {
   if (e.target.name === 'receipt') $('#wd-file-name').textContent = e.target.files[0]?.name || 'Subir imagen (opcional)';
   if (e.target.name === 'account' && e.target.closest('#trade-form')) paintAccInfo();
-  if (e.target.name === 'out' && e.target.closest('#trade-form')) syncTradeForm();
+  if ((e.target.name === 'out' || e.target.name === 'symbol') && e.target.closest('#trade-form')) {
+    syncTradeForm();
+    if (e.target.name === 'symbol' && e.target.value === '__new') e.target.form.symbolNew.focus();
+  }
+  if (e.target.name === 'firm' && e.target.closest('#acc-form')) syncAccForm(true);
   if (e.target.id === 'firm-filter') { prefs.firmFilter = e.target.value; savePrefs(); accForm = null; renderAccounts(); }
 });
 
@@ -1641,6 +1796,7 @@ if (!configured) {
     listenProfile();
     listenData();
     paintSpace();
+    paintSession();
     route();
   });
 }
